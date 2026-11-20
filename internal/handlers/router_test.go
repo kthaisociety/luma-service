@@ -17,6 +17,7 @@ import (
 )
 
 type fakeLuma struct {
+	tiers     []luma.Tier
 	members   []luma.Member
 	gotTierID string
 	err       error
@@ -31,7 +32,10 @@ func (f *fakeLuma) ListEvents(context.Context, time.Time, time.Time) ([]luma.Eve
 }
 
 func (f *fakeLuma) ListTiers(context.Context) ([]luma.Tier, error) {
-	return []luma.Tier{}, f.err
+	if f.tiers == nil {
+		return []luma.Tier{}, f.err
+	}
+	return f.tiers, f.err
 }
 
 func (f *fakeLuma) ListMembers(_ context.Context, tierID string) ([]luma.Member, error) {
@@ -92,6 +96,28 @@ func TestCommunityMembersUsesTheConfiguredTier(t *testing.T) {
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
 	assert.Equal(t, "tier-community", body.TierID)
 	assert.Len(t, body.Members, 1)
+}
+
+// Pins the /v1/tiers JSON: the original fields keep their names, and the question settings and approval
+// flag are always present, with options as [] rather than null.
+func TestTiersJSONContract(t *testing.T) {
+	fake := &fakeLuma{tiers: []luma.Tier{{
+		ID: "tier-community", Name: "Community", Description: "", RequireApproval: true,
+		Questions: []luma.Question{
+			{ID: "q1", Label: "Areas of interest", Type: "select", Required: true, Options: []string{"NLP", "Robotics"}, Multiple: true},
+			{ID: "q2", Label: "Anything else?", Type: "text", Options: []string{}},
+		},
+	}}}
+
+	w := get(newTestRouter(fake), "/v1/tiers", "s3cret")
+
+	require.Equal(t, http.StatusOK, w.Code)
+	assert.JSONEq(t, `{"tiers":[{
+		"id":"tier-community","name":"Community","description":"","require_approval":true,
+		"questions":[
+			{"id":"q1","label":"Areas of interest","type":"select","required":true,"options":["NLP","Robotics"],"multiple":true},
+			{"id":"q2","label":"Anything else?","type":"text","required":false,"options":[],"multiple":false}
+		]}]}`, w.Body.String())
 }
 
 func TestLumaFailureIsABadGateway(t *testing.T) {

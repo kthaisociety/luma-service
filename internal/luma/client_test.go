@@ -55,6 +55,47 @@ func TestListMembersFollowsPagesAndFlattensAnswers(t *testing.T) {
 	assert.Equal(t, []Answer{}, members[1].Answers)
 }
 
+func TestListTiersMapsQuestionSettingsAndApproval(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "/v1/memberships/tiers/list", r.URL.Path)
+		assert.Equal(t, "test-key", r.Header.Get("x-luma-api-key"))
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"entries":[
+			{"id":"tier-community","name":"Community","description":null,"tint_color":"#000000","is_hidden":false,
+			 "access_info":{"type":"free","require_approval":false},
+			 "registration_questions":[
+				{"id":"q1","label":"Graduation year","question_type":"select","required":true,"options":["2026","2027"]},
+				{"id":"q2","label":"Areas of interest","question_type":"select","required":true,"options":["NLP","Robotics"],"multiple":true},
+				{"id":"q3","label":"Programme","question_type":"select","required":false,"options":["CS"],"multiple":null},
+				{"id":"q4","label":"Anything else?","question_type":"text","required":false,"multiline":true},
+				{"id":"q5","label":"Terms","question_type":"terms","required":true,"terms":{"content_type":"link","url":"https://example.com","collect_signature":false}}
+			 ]},
+			{"id":"tier-paid","name":"Paid","description":"Paid tier","tint_color":"#000000","is_hidden":true,
+			 "access_info":{"type":"payment-once","amount":100,"currency":"sek","require_approval":true},
+			 "registration_questions":[]},
+			{"id":"tier-old","name":"No access info","description":null,"registration_questions":[]}
+		],"has_more":false}`))
+	}))
+	defer srv.Close()
+
+	tiers, err := New("test-key", srv.URL).ListTiers(context.Background())
+	require.NoError(t, err)
+
+	require.Len(t, tiers, 3)
+	assert.Equal(t, Tier{
+		ID: "tier-community", Name: "Community", RequireApproval: false,
+		Questions: []Question{
+			{ID: "q1", Label: "Graduation year", Type: "select", Required: true, Options: []string{"2026", "2027"}, Multiple: false},
+			{ID: "q2", Label: "Areas of interest", Type: "select", Required: true, Options: []string{"NLP", "Robotics"}, Multiple: true},
+			{ID: "q3", Label: "Programme", Type: "select", Required: false, Options: []string{"CS"}, Multiple: false},
+			{ID: "q4", Label: "Anything else?", Type: "text", Required: false, Options: []string{}, Multiple: false},
+			{ID: "q5", Label: "Terms", Type: "terms", Required: true, Options: []string{}, Multiple: false},
+		},
+	}, tiers[0])
+	assert.Equal(t, Tier{ID: "tier-paid", Name: "Paid", Description: "Paid tier", RequireApproval: true, Questions: []Question{}}, tiers[1])
+	assert.Equal(t, Tier{ID: "tier-old", Name: "No access info", Questions: []Question{}}, tiers[2])
+}
+
 func TestNon2xxIsAnAPIError(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, `{"message":"invalid api key"}`, http.StatusUnauthorized)

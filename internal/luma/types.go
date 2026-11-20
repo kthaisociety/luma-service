@@ -26,17 +26,24 @@ type Event struct {
 }
 
 type Tier struct {
-	ID          string     `json:"id"`
-	Name        string     `json:"name"`
-	Description string     `json:"description"`
-	Questions   []Question `json:"questions"`
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	// RequireApproval is true when a calendar admin must approve applicants before they become members.
+	RequireApproval bool       `json:"require_approval"`
+	Questions       []Question `json:"questions"`
 }
 
 // Question is one registration question members answer when they join a tier.
 type Question struct {
-	ID    string `json:"id"`
-	Label string `json:"label"`
-	Type  string `json:"type"`
+	ID       string `json:"id"`
+	Label    string `json:"label"`
+	Type     string `json:"type"`
+	Required bool   `json:"required"`
+	// Options are the choices of a "select" question, in Luma's order; empty for other types.
+	Options []string `json:"options"`
+	// Multiple is true when a "select" question accepts more than one option.
+	Multiple bool `json:"multiple"`
 }
 
 type Member struct {
@@ -87,13 +94,21 @@ func (w wireEvent) toEvent() Event {
 }
 
 type wireTier struct {
-	ID                    string  `json:"id"`
-	Name                  string  `json:"name"`
-	Description           *string `json:"description"`
+	ID          string  `json:"id"`
+	Name        string  `json:"name"`
+	Description *string `json:"description"`
+	// Every access_info variant (free, payment-once, payment-recurring) carries require_approval.
+	AccessInfo *struct {
+		RequireApproval bool `json:"require_approval"`
+	} `json:"access_info"`
 	RegistrationQuestions []struct {
 		ID           string `json:"id"`
 		Label        string `json:"label"`
 		QuestionType string `json:"question_type"`
+		Required     bool   `json:"required"`
+		// Only "select" questions have options and multiple; multiple is null when single-choice.
+		Options  []string `json:"options"`
+		Multiple *bool    `json:"multiple"`
 	} `json:"registration_questions"`
 }
 
@@ -102,8 +117,22 @@ func (w wireTier) toTier() Tier {
 	if w.Description != nil {
 		t.Description = *w.Description
 	}
+	if w.AccessInfo != nil {
+		t.RequireApproval = w.AccessInfo.RequireApproval
+	}
 	for _, q := range w.RegistrationQuestions {
-		t.Questions = append(t.Questions, Question{ID: q.ID, Label: q.Label, Type: q.QuestionType})
+		options := q.Options
+		if options == nil {
+			options = []string{}
+		}
+		t.Questions = append(t.Questions, Question{
+			ID:       q.ID,
+			Label:    q.Label,
+			Type:     q.QuestionType,
+			Required: q.Required,
+			Options:  options,
+			Multiple: q.Multiple != nil && *q.Multiple,
+		})
 	}
 	return t
 }
