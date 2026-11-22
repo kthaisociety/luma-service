@@ -55,6 +55,14 @@ type Member struct {
 	Email     string    `json:"email"`
 	CreatedAt time.Time `json:"created_at"`
 	Answers   []Answer  `json:"answers"`
+	// Tags are the tags assigned to the contact in Luma, as Luma returns them; empty when there are none.
+	Tags []Tag `json:"tags"`
+}
+
+// Tag is a calendar tag assigned to a contact in Luma.
+type Tag struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }
 
 // Answer is a member's answer to a registration question. Values is always a list (docs/adr/0001):
@@ -145,6 +153,7 @@ type wireContact struct {
 	LastName   *string   `json:"last_name"`
 	Email      string    `json:"email"`
 	CreatedAt  time.Time `json:"created_at"`
+	Tags       []wireTag `json:"tags"`
 	Membership *struct {
 		RegistrationAnswers []wireAnswer `json:"registration_answers"`
 	} `json:"membership"`
@@ -160,6 +169,10 @@ func (w wireContact) toMember() Member {
 		Email:     w.Email,
 		CreatedAt: w.CreatedAt,
 		Answers:   []Answer{},
+		Tags:      []Tag{},
+	}
+	for _, tag := range w.Tags {
+		m.Tags = append(m.Tags, Tag(tag))
 	}
 	if w.Membership != nil {
 		for _, a := range w.Membership.RegistrationAnswers {
@@ -167,6 +180,11 @@ func (w wireContact) toMember() Member {
 		}
 	}
 	return m
+}
+
+type wireTag struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }
 
 type wireAnswer struct {

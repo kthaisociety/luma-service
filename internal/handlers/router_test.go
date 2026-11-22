@@ -98,6 +98,33 @@ func TestCommunityMembersUsesTheConfiguredTier(t *testing.T) {
 	assert.Len(t, body.Members, 1)
 }
 
+// Pins the /v1/community/members JSON: every field callers already read keeps its name and shape, and
+// tags is always present, as [] rather than null for an untagged member.
+func TestCommunityMembersJSONContract(t *testing.T) {
+	created := time.Date(2026, 9, 1, 10, 0, 0, 0, time.UTC)
+	fake := &fakeLuma{members: []luma.Member{
+		{
+			ID: "c1", UserID: "u1", Name: "Member One", FirstName: "Member", LastName: "One",
+			Email: "one@example.com", CreatedAt: created,
+			Answers: []luma.Answer{{QuestionID: "q1", Label: "Graduation year", Type: "select", Values: []string{"2027"}}},
+			Tags:    []luma.Tag{{ID: "tag-1", Name: "Graduation: 2027"}, {ID: "tag-2", Name: "Interest: NLP"}},
+		},
+		{ID: "c2", UserID: "u2", Email: "two@example.com", CreatedAt: created, Answers: []luma.Answer{}, Tags: []luma.Tag{}},
+	}}
+
+	w := get(newTestRouter(fake), "/v1/community/members", "s3cret")
+
+	require.Equal(t, http.StatusOK, w.Code)
+	assert.JSONEq(t, `{"tier_id":"tier-community","members":[
+		{"id":"c1","user_id":"u1","name":"Member One","first_name":"Member","last_name":"One",
+		 "email":"one@example.com","created_at":"2026-09-01T10:00:00Z",
+		 "answers":[{"question_id":"q1","label":"Graduation year","type":"select","values":["2027"]}],
+		 "tags":[{"id":"tag-1","name":"Graduation: 2027"},{"id":"tag-2","name":"Interest: NLP"}]},
+		{"id":"c2","user_id":"u2","name":"","first_name":"","last_name":"",
+		 "email":"two@example.com","created_at":"2026-09-01T10:00:00Z","answers":[],"tags":[]}
+	]}`, w.Body.String())
+}
+
 // Pins the /v1/tiers JSON: the original fields keep their names, and the question settings and approval
 // flag are always present, with options as [] rather than null.
 func TestTiersJSONContract(t *testing.T) {

@@ -13,7 +13,7 @@ Everything under `/v1` needs the header `X-Service-Secret: <LUMA_SERVICE_SECRET>
 | `GET /v1/calendar` | the calendar the API key belongs to |
 | `GET /v1/events?after=&before=` | `{"events":[…]}`; `after`/`before` optional, RFC 3339 |
 | `GET /v1/tiers` | `{"tiers":[…]}`, each with `require_approval` and its registration questions (`required`, `options`, `multiple`) |
-| `GET /v1/community/members` | `{"tier_id":"…","members":[…]}`: the Community tier's approved members and their answers |
+| `GET /v1/community/members` | `{"tier_id":"…","members":[…]}`: the Community tier's approved members, their answers and their Luma `tags` (`[{"id","name"}]`, `[]` when none, unmodified) |
 
 Luma failures return 502 with no detail; the detail is in the log.
 

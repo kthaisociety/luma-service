@@ -55,6 +55,45 @@ func TestListMembersFollowsPagesAndFlattensAnswers(t *testing.T) {
 	assert.Equal(t, []Answer{}, members[1].Answers)
 }
 
+func TestListMembersKeepsTagsAsLumaReturnsThem(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "/v1/calendars/contacts/list", r.URL.Path)
+		assert.Equal(t, "tier-community", r.URL.Query().Get("calendar_membership_tier_id"))
+		assert.Equal(t, "approved", r.URL.Query().Get("membership_status"))
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Query().Get("pagination_cursor") == "" {
+			// Order, names and duplicate-looking prefixes are kept exactly: no normalization here.
+			_, _ = w.Write([]byte(`{"entries":[
+				{"id":"c1","user_id":"u1","email":"a@example.com","created_at":"2026-09-01T10:00:00Z","membership":null,
+				 "tags":[{"id":"tag-2","name":"Interest: NLP"},{"id":"tag-1","name":"Field: Computer Science"},{"id":"tag-3","name":"interest: nlp"}]},
+				{"id":"c2","user_id":"u2","email":"b@example.com","created_at":"2026-09-01T10:00:00Z","membership":null,"tags":[]}
+			],"has_more":true,"next_cursor":"page-2"}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"entries":[
+			{"id":"c3","user_id":"u3","email":"c@example.com","created_at":"2026-09-01T10:00:00Z","membership":null,"tags":null},
+			{"id":"c4","user_id":"u4","email":"d@example.com","created_at":"2026-09-01T10:00:00Z","membership":null,
+			 "tags":[{"id":"tag-9","name":"Profile: Missing registration data"}]},
+			{"id":"c5","user_id":"u5","email":"e@example.com","created_at":"2026-09-01T10:00:00Z","membership":null}
+		],"has_more":false}`))
+	}))
+	defer srv.Close()
+
+	members, err := New("test-key", srv.URL).ListMembers(context.Background(), "tier-community")
+	require.NoError(t, err)
+
+	require.Len(t, members, 5)
+	assert.Equal(t, []Tag{
+		{ID: "tag-2", Name: "Interest: NLP"},
+		{ID: "tag-1", Name: "Field: Computer Science"},
+		{ID: "tag-3", Name: "interest: nlp"},
+	}, members[0].Tags)
+	assert.Equal(t, []Tag{}, members[1].Tags, "empty list")
+	assert.Equal(t, []Tag{}, members[2].Tags, "null becomes an empty list")
+	assert.Equal(t, []Tag{{ID: "tag-9", Name: "Profile: Missing registration data"}}, members[3].Tags, "tags on a later page")
+	assert.Equal(t, []Tag{}, members[4].Tags, "missing becomes an empty list")
+}
+
 func TestListTiersMapsQuestionSettingsAndApproval(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "/v1/memberships/tiers/list", r.URL.Path)
