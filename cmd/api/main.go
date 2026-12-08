@@ -39,12 +39,21 @@ func main() {
 		log.Fatal(err)
 	}
 
+	client := luma.New(cfg.LumaAPIKey, luma.DefaultBaseURL)
 	router := handlers.NewRouter(handlers.Deps{
-		Luma:            luma.New(cfg.LumaAPIKey, luma.DefaultBaseURL),
-		PingDB:          func(ctx context.Context) error { return database.Ping(ctx, db) },
-		ServiceSecret:   cfg.ServiceSecret,
-		CommunityTierID: cfg.LumaCommunityTierID,
+		Luma:             client,
+		Tags:             client,
+		PingDB:           func(ctx context.Context) error { return database.Ping(ctx, db) },
+		ServiceSecret:    cfg.ServiceSecret,
+		WriteSecret:      cfg.WriteSecret,
+		TagWritesEnabled: cfg.TagWritesEnabled,
+		CommunityTierID:  cfg.LumaCommunityTierID,
 	})
+	if cfg.TagWritesEnabled {
+		log.Printf("tag writes ENABLED: callers with the write secret can change Luma tags")
+	} else {
+		log.Printf("tag writes disabled (LUMA_TAG_WRITES_ENABLED)")
+	}
 
 	srv := &http.Server{
 		Addr:              net.JoinHostPort(cfg.Host, cfg.Port),

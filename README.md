@@ -14,6 +14,8 @@ Everything under `/v1` needs the header `X-Service-Secret: <LUMA_SERVICE_SECRET>
 | `GET /v1/events?after=&before=` | `{"events":[…]}`; `after`/`before` optional, RFC 3339 |
 | `GET /v1/tiers` | `{"tiers":[…]}`, each with `require_approval` and its registration questions (`required`, `options`, `multiple`) |
 | `GET /v1/community/members` | `{"tier_id":"…","members":[…]}`: the Community tier's approved members, their answers and their Luma `tags` (`[{"id","name"}]`, `[]` when none, unmodified) |
+| `GET /v1/contact-tags` | `{"tags":[{"id","name"}]}`: the calendar's tag definitions, every page |
+| `POST /v1/contact-tags/apply`, `POST /v1/contact-tags/unapply` | body `{"tag_id":"…","user_ids":[1–100 IDs]}` → `{"changed":n,"skipped":n}`. Also needs `X-Service-Write-Secret`, and `LUMA_TAG_WRITES_ENABLED=true` (otherwise 403). 503 when Luma still rate limits after retries ([ADR 0003](docs/adr/0003-tag-writes.md)) |
 
 Luma failures return 502 with no detail; the detail is in the log.
 
@@ -41,7 +43,9 @@ All from env ([PCR 0001](docs/pcr/0001-config-from-env.md)); see `.env.example`.
 |---|---|---|
 | `DATABASE_URL` | yes | Postgres connection string |
 | `LUMA_API_KEY` | yes | Luma calendar API key |
-| `LUMA_SERVICE_SECRET` | yes | shared with every caller |
+| `LUMA_SERVICE_SECRET` | yes | every caller sends it as `X-Service-Secret` |
+| `LUMA_SERVICE_WRITE_SECRET` | yes | only callers allowed to change Luma (growth-portal) send it as `X-Service-Write-Secret`; must differ from the above; empty refuses every write |
+| `LUMA_TAG_WRITES_ENABLED` | no | `true` switches the tag write endpoints on; default `false` |
 | `LUMA_COMMUNITY_TIER_ID` | no | the Community tier |
 | `HOST`, `PORT` | no | default all interfaces, `8000` |
 

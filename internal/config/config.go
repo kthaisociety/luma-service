@@ -18,9 +18,13 @@ type Config struct {
 	// postgres://luma:luma@127.0.0.1:5434/luma?sslmode=disable.
 	DatabaseURL string
 
-	// ServiceSecret is the shared secret callers send as X-Service-Secret. Every caller holds the
-	// same value (secret/shared/luma-service-secret/<env> in OpenBao).
+	// ServiceSecret is the secret callers send as X-Service-Secret for every /v1 request.
 	ServiceSecret string
+	// WriteSecret is held only by callers allowed to change Luma; writes need both. Empty refuses every
+	// write.
+	WriteSecret string
+	// TagWritesEnabled is off by default.
+	TagWritesEnabled bool
 
 	// LumaAPIKey is a calendar API key: it decides which Luma calendar this service reads.
 	LumaAPIKey string
@@ -34,6 +38,8 @@ func Load() *Config {
 		Port:                getEnv("PORT", "8000"),
 		DatabaseURL:         getEnv("DATABASE_URL", ""),
 		ServiceSecret:       getEnv("LUMA_SERVICE_SECRET", ""),
+		WriteSecret:         getEnv("LUMA_SERVICE_WRITE_SECRET", ""),
+		TagWritesEnabled:    strings.EqualFold(strings.TrimSpace(getEnv("LUMA_TAG_WRITES_ENABLED", "false")), "true"),
 		LumaAPIKey:          getEnv("LUMA_API_KEY", ""),
 		LumaCommunityTierID: getEnv("LUMA_COMMUNITY_TIER_ID", ""),
 	}
@@ -55,6 +61,15 @@ func (c *Config) Validate() error {
 	if len(missing) > 0 {
 		slices.Sort(missing)
 		return fmt.Errorf("missing required environment variables: %s", strings.Join(missing, ", "))
+	}
+	if c.TagWritesEnabled && strings.TrimSpace(c.WriteSecret) == "" {
+		return fmt.Errorf("LUMA_TAG_WRITES_ENABLED needs LUMA_SERVICE_WRITE_SECRET")
+	}
+	if c.WriteSecret != "" && c.WriteSecret == c.ServiceSecret {
+		return fmt.Errorf("LUMA_SERVICE_WRITE_SECRET must differ from LUMA_SERVICE_SECRET")
+	}
+	if v := strings.TrimSpace(os.Getenv("LUMA_TAG_WRITES_ENABLED")); v != "" && !strings.EqualFold(v, "true") && !strings.EqualFold(v, "false") {
+		return fmt.Errorf("LUMA_TAG_WRITES_ENABLED must be true or false, not %q", v)
 	}
 	return nil
 }

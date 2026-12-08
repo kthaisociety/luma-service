@@ -59,6 +59,11 @@ type Member struct {
 	Tags []Tag `json:"tags"`
 }
 
+type ContactTag struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
 // Tag is a calendar tag assigned to a contact in Luma.
 type Tag struct {
 	ID   string `json:"id"`

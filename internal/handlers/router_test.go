@@ -17,10 +17,11 @@ import (
 )
 
 type fakeLuma struct {
-	tiers     []luma.Tier
-	members   []luma.Member
-	gotTierID string
-	err       error
+	tiers       []luma.Tier
+	members     []luma.Member
+	contactTags []luma.ContactTag
+	gotTierID   string
+	err         error
 }
 
 func (f *fakeLuma) GetCalendar(context.Context) (luma.Calendar, error) {
@@ -36,6 +37,10 @@ func (f *fakeLuma) ListTiers(context.Context) ([]luma.Tier, error) {
 		return []luma.Tier{}, f.err
 	}
 	return f.tiers, f.err
+}
+
+func (f *fakeLuma) ListContactTags(context.Context) ([]luma.ContactTag, error) {
+	return f.contactTags, f.err
 }
 
 func (f *fakeLuma) ListMembers(_ context.Context, tierID string) ([]luma.Member, error) {
