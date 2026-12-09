@@ -1,6 +1,6 @@
 # 0004. Staging runs against an in-process mock of Luma
 
-Status: Proposed
+Status: Accepted
 
 ## Context
 Staging needs a Luma calendar it may write tags to, so it can't use the real one. A separate test

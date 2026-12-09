@@ -1,10 +1,10 @@
 # 0003. Tag writes: one tag on given users, behind a second secret and a switch
 
-Status: Proposed
+Status: Accepted
 
 ## Context
-growth-portal keeps the Community's managed Luma tags in line with members' registration answers. The
-taxonomy and the decision about which tag goes on whom are growth-portal's. This service holds the Luma
+Orbit keeps the Community's managed Luma tags in line with members' registration answers. The
+taxonomy and the decision about which tag goes on whom are orbit's. This service holds the Luma
 key, so the writes have to go through it (PCR 0003). A wrong write changes real members' tags, so writing
 must be harder than reading.
 
@@ -16,7 +16,7 @@ must be harder than reading.
   - The service does no taxonomy or prefix logic, and creates or deletes no tag definitions.
 - **Writes need both `X-Service-Secret` and `X-Service-Write-Secret`.**
   - The write secret is its own value (`LUMA_SERVICE_WRITE_SECRET`, which must differ from the read
-    secret), held only by growth-portal.
+    secret), held only by orbit.
   - An empty write secret refuses every write.
 - **`LUMA_TAG_WRITES_ENABLED`**, `false` by default, switches writes on. While off, writes answer 403
   whatever the secrets.

@@ -10,7 +10,7 @@ import (
 	"github.com/kthaisociety/luma-service/internal/luma"
 )
 
-// Which tag goes on whom is the caller's decision (growth-portal's taxonomy), not this service's
+// Which tag goes on whom is the caller's decision (orbit's taxonomy), not this service's
 // (docs/adr/0003).
 
 func listContactTags(l LumaReader) gin.HandlerFunc {

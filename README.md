@@ -46,7 +46,7 @@ All from env ([PCR 0001](docs/pcr/0001-config-from-env.md)); see `.env.example`.
 | `APP_ENV` | no | `local`, `staging` or `production`; unset is `production` |
 | `LUMA_UPSTREAM` | no | `real` (default) or `mock`: the in-process synthetic calendar, for staging ([ADR 0004](docs/adr/0004-staging-mock-luma.md)); refused in production. Mock mode needs no `LUMA_API_KEY`, and its tier is `calmemtier-mock-community` |
 | `LUMA_SERVICE_SECRET` | yes | every caller sends it as `X-Service-Secret` |
-| `LUMA_SERVICE_WRITE_SECRET` | yes | only callers allowed to change Luma (growth-portal) send it as `X-Service-Write-Secret`; must differ from the above; empty refuses every write |
+| `LUMA_SERVICE_WRITE_SECRET` | yes | only callers allowed to change Luma (orbit) send it as `X-Service-Write-Secret`; must differ from the above; empty refuses every write |
 | `LUMA_TAG_WRITES_ENABLED` | no | `true` switches the tag write endpoints on; default `false` |
 | `LUMA_COMMUNITY_TIER_ID` | no | the Community tier |
 | `HOST`, `PORT` | no | default all interfaces, `8000` |
