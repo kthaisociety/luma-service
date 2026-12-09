@@ -16,6 +16,7 @@ import (
 	"github.com/kthaisociety/luma-service/internal/database"
 	"github.com/kthaisociety/luma-service/internal/handlers"
 	"github.com/kthaisociety/luma-service/internal/luma"
+	"github.com/kthaisociety/luma-service/internal/lumamock"
 )
 
 func main() {
@@ -39,12 +40,27 @@ func main() {
 		log.Fatal(err)
 	}
 
+	client := luma.New(cfg.LumaAPIKey, luma.DefaultBaseURL)
+	if cfg.Mock() {
+		// Every request goes to the in-process mock, never the network: mock mode can't reach Luma, and
+		// the real LUMA_API_KEY isn't used even if one is set.
+		client = luma.NewWithTransport(lumamock.APIKey, "http://luma-mock.invalid", lumamock.New().Transport())
+		log.Printf("WARNING: LUMA_UPSTREAM=mock (%s): serving the synthetic calendar, tier %s; nothing reaches Luma", cfg.AppEnv, cfg.LumaCommunityTierID)
+	}
 	router := handlers.NewRouter(handlers.Deps{
-		Luma:            luma.New(cfg.LumaAPIKey, luma.DefaultBaseURL),
-		PingDB:          func(ctx context.Context) error { return database.Ping(ctx, db) },
-		ServiceSecret:   cfg.ServiceSecret,
-		CommunityTierID: cfg.LumaCommunityTierID,
+		Luma:             client,
+		Tags:             client,
+		PingDB:           func(ctx context.Context) error { return database.Ping(ctx, db) },
+		ServiceSecret:    cfg.ServiceSecret,
+		WriteSecret:      cfg.WriteSecret,
+		TagWritesEnabled: cfg.TagWritesEnabled,
+		CommunityTierID:  cfg.LumaCommunityTierID,
 	})
+	if cfg.TagWritesEnabled {
+		log.Printf("tag writes ENABLED: callers with the write secret can change Luma tags")
+	} else {
+		log.Printf("tag writes disabled (LUMA_TAG_WRITES_ENABLED)")
+	}
 
 	srv := &http.Server{
 		Addr:              net.JoinHostPort(cfg.Host, cfg.Port),

@@ -5,6 +5,7 @@ package handlers
 import (
 	"context"
 	"crypto/subtle"
+	"errors"
 	"net/http"
 	"time"
 
@@ -19,13 +20,22 @@ type LumaReader interface {
 	ListEvents(ctx context.Context, after, before time.Time) ([]luma.Event, error)
 	ListTiers(ctx context.Context) ([]luma.Tier, error)
 	ListMembers(ctx context.Context, tierID string) ([]luma.Member, error)
+	ListContactTags(ctx context.Context) ([]luma.ContactTag, error)
+}
+
+type TagWriter interface {
+	ApplyTag(ctx context.Context, tagID string, userIDs []string) (luma.TagChange, error)
+	UnapplyTag(ctx context.Context, tagID string, userIDs []string) (luma.TagChange, error)
 }
 
 type Deps struct {
-	Luma            LumaReader
-	PingDB          func(ctx context.Context) error
-	ServiceSecret   string
-	CommunityTierID string
+	Luma             LumaReader
+	Tags             TagWriter
+	PingDB           func(ctx context.Context) error
+	ServiceSecret    string
+	CommunityTierID  string
+	WriteSecret      string
+	TagWritesEnabled bool
 }
 
 func NewRouter(d Deps) *gin.Engine {
@@ -39,6 +49,13 @@ func NewRouter(d Deps) *gin.Engine {
 	v1.GET("/events", listEvents(d.Luma))
 	v1.GET("/tiers", listTiers(d.Luma))
 	v1.GET("/community/members", listMembers(d.Luma, d.CommunityTierID))
+	v1.GET("/contact-tags", listContactTags(d.Luma))
+
+	if d.Tags != nil {
+		writes := v1.Group("/contact-tags", requireWriteSecret(d.WriteSecret), requireWritesEnabled(d.TagWritesEnabled))
+		writes.POST("/apply", changeTag(d.Tags.ApplyTag))
+		writes.POST("/unapply", changeTag(d.Tags.UnapplyTag))
+	}
 
 	return r
 }
@@ -133,8 +150,14 @@ func timeParam(c *gin.Context, name string) (time.Time, bool) {
 	return t, true
 }
 
-// lumaError answers 502: the failure is upstream. The detail goes to the log, not to the caller.
+// lumaError answers 502, or 503 when Luma is still rate limiting. The detail goes to the log, not to the
+// caller.
 func lumaError(c *gin.Context, err error) {
 	_ = c.Error(err)
+	if errors.Is(err, luma.ErrRateLimited) {
+		c.Header("Retry-After", "60")
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "luma rate limited"})
+		return
+	}
 	c.JSON(http.StatusBadGateway, gin.H{"error": "luma request failed"})
 }

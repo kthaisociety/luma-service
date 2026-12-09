@@ -7,7 +7,7 @@ The Go side serves HTTP with [Gin](https://gin-gonic.com) and accesses Postgres 
 [GORM](https://gorm.io).
 
 ## Why
-landingpage-backend, onboarding-service, luma-service, growth-portal and identity-service use the same
+landingpage-backend, onboarding-service, luma-service, orbit and identity-service use the same
 two. Members change every year, and one stack makes it easier for the same people to work on several
 services.
 

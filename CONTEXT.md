@@ -14,5 +14,5 @@ Words as this project uses them. Luma's own names are in parentheses where they 
 - **Registration question**: a question asked when joining a tier, e.g. graduation year or areas of interest.
 - **Answer** (registration answer): a member's answer to one question, always a list of strings here
   ([ADR 0001](docs/adr/0001-answers-as-string-lists.md)).
-- **Caller**: another KTHAIS service using this one, e.g. growth-portal. Authenticates with the
+- **Caller**: another KTHAIS service using this one, e.g. orbit. Authenticates with the
   **service secret**.
