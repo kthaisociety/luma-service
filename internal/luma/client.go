@@ -42,6 +42,14 @@ func New(apiKey, baseURL string) *Client {
 	}
 }
 
+// NewWithTransport is New with every request sent through rt instead of the network. Mock mode passes
+// an in-process handler (internal/lumamock), so it can never reach the real Luma API.
+func NewWithTransport(apiKey, baseURL string, rt http.RoundTripper) *Client {
+	c := New(apiKey, baseURL)
+	c.http.Transport = rt
+	return c
+}
+
 // APIError is a non-2xx response from Luma.
 type APIError struct {
 	Status int
