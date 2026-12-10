@@ -36,6 +36,11 @@ type Deps struct {
 	CommunityTierID  string
 	WriteSecret      string
 	TagWritesEnabled bool
+
+	// Community subscriptions (docs/adr/0006): their own secret and switch.
+	Subscriber           Subscriber
+	SubscribeSecret      string
+	SubscriptionsEnabled bool
 }
 
 func NewRouter(d Deps) *gin.Engine {
@@ -43,6 +48,12 @@ func NewRouter(d Deps) *gin.Engine {
 	r.Use(gin.Logger(), gin.Recovery())
 
 	r.GET("/health", health(d.PingDB))
+
+	// Registered on the engine, not the /v1 group: the read secret neither guards nor opens it.
+	if d.Subscriber != nil {
+		r.POST("/v1/community/subscribe", requireSubscribeSecret(d.SubscribeSecret),
+			requireSubscriptionsEnabled(d.SubscriptionsEnabled), subscribe(d.Subscriber))
+	}
 
 	v1 := r.Group("/v1", requireServiceSecret(d.ServiceSecret))
 	v1.GET("/calendar", getCalendar(d.Luma))

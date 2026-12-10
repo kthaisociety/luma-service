@@ -39,6 +39,12 @@ type Config struct {
 	WriteSecret string
 	// TagWritesEnabled is off by default.
 	TagWritesEnabled bool
+	// SubscribeSecret is held only by the website backend, sent as X-Service-Subscribe-Secret, and
+	// authorizes POST /v1/community/subscribe and nothing else (docs/adr/0006). Empty refuses every
+	// subscription.
+	SubscribeSecret string
+	// CommunitySubscriptionsEnabled is off by default, independent of TagWritesEnabled.
+	CommunitySubscriptionsEnabled bool
 
 	// LumaAPIKey is a calendar API key: it decides which Luma calendar this service reads.
 	LumaAPIKey string
@@ -48,16 +54,18 @@ type Config struct {
 
 func Load() *Config {
 	c := &Config{
-		AppEnv:              lowerOr("APP_ENV", "production"),
-		LumaUpstream:        lowerOr("LUMA_UPSTREAM", UpstreamReal),
-		Host:                getEnv("HOST", ""),
-		Port:                getEnv("PORT", "8000"),
-		DatabaseURL:         getEnv("DATABASE_URL", ""),
-		ServiceSecret:       getEnv("LUMA_SERVICE_SECRET", ""),
-		WriteSecret:         getEnv("LUMA_SERVICE_WRITE_SECRET", ""),
-		TagWritesEnabled:    strings.EqualFold(strings.TrimSpace(getEnv("LUMA_TAG_WRITES_ENABLED", "false")), "true"),
-		LumaAPIKey:          getEnv("LUMA_API_KEY", ""),
-		LumaCommunityTierID: getEnv("LUMA_COMMUNITY_TIER_ID", ""),
+		AppEnv:                        lowerOr("APP_ENV", "production"),
+		LumaUpstream:                  lowerOr("LUMA_UPSTREAM", UpstreamReal),
+		Host:                          getEnv("HOST", ""),
+		Port:                          getEnv("PORT", "8000"),
+		DatabaseURL:                   getEnv("DATABASE_URL", ""),
+		ServiceSecret:                 getEnv("LUMA_SERVICE_SECRET", ""),
+		WriteSecret:                   getEnv("LUMA_SERVICE_WRITE_SECRET", ""),
+		TagWritesEnabled:              strings.EqualFold(strings.TrimSpace(getEnv("LUMA_TAG_WRITES_ENABLED", "false")), "true"),
+		SubscribeSecret:               getEnv("LUMA_SERVICE_SUBSCRIBE_SECRET", ""),
+		CommunitySubscriptionsEnabled: strings.EqualFold(strings.TrimSpace(getEnv("LUMA_COMMUNITY_SUBSCRIPTIONS_ENABLED", "false")), "true"),
+		LumaAPIKey:                    getEnv("LUMA_API_KEY", ""),
+		LumaCommunityTierID:           getEnv("LUMA_COMMUNITY_TIER_ID", ""),
 	}
 	if c.LumaUpstream == UpstreamMock && strings.TrimSpace(c.LumaCommunityTierID) == "" {
 		c.LumaCommunityTierID = mockCommunityTierID
@@ -118,8 +126,16 @@ func (c *Config) Validate() error {
 	if c.WriteSecret != "" && c.WriteSecret == c.ServiceSecret {
 		return fmt.Errorf("LUMA_SERVICE_WRITE_SECRET must differ from LUMA_SERVICE_SECRET")
 	}
-	if v := strings.TrimSpace(os.Getenv("LUMA_TAG_WRITES_ENABLED")); v != "" && !strings.EqualFold(v, "true") && !strings.EqualFold(v, "false") {
-		return fmt.Errorf("LUMA_TAG_WRITES_ENABLED must be true or false, not %q", v)
+	for _, name := range []string{"LUMA_TAG_WRITES_ENABLED", "LUMA_COMMUNITY_SUBSCRIPTIONS_ENABLED"} {
+		if v := strings.TrimSpace(os.Getenv(name)); v != "" && !strings.EqualFold(v, "true") && !strings.EqualFold(v, "false") {
+			return fmt.Errorf("%s must be true or false, not %q", name, v)
+		}
+	}
+	if c.CommunitySubscriptionsEnabled && strings.TrimSpace(c.SubscribeSecret) == "" {
+		return fmt.Errorf("LUMA_COMMUNITY_SUBSCRIPTIONS_ENABLED needs LUMA_SERVICE_SUBSCRIBE_SECRET")
+	}
+	if c.SubscribeSecret != "" && (c.SubscribeSecret == c.ServiceSecret || c.SubscribeSecret == c.WriteSecret) {
+		return fmt.Errorf("LUMA_SERVICE_SUBSCRIBE_SECRET must differ from LUMA_SERVICE_SECRET and LUMA_SERVICE_WRITE_SECRET")
 	}
 	return nil
 }

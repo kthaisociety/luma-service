@@ -122,7 +122,7 @@ func TestListTiersMapsQuestionSettingsAndApproval(t *testing.T) {
 
 	require.Len(t, tiers, 3)
 	assert.Equal(t, Tier{
-		ID: "tier-community", Name: "Community", RequireApproval: false,
+		ID: "tier-community", Name: "Community", RequireApproval: false, AccessType: "free",
 		Questions: []Question{
 			{ID: "q1", Label: "Graduation year", Type: "select", Required: true, Options: []string{"2026", "2027"}, Multiple: false},
 			{ID: "q2", Label: "Areas of interest", Type: "select", Required: true, Options: []string{"NLP", "Robotics"}, Multiple: true},
@@ -131,7 +131,7 @@ func TestListTiersMapsQuestionSettingsAndApproval(t *testing.T) {
 			{ID: "q5", Label: "Terms", Type: "terms", Required: true, Options: []string{}, Multiple: false},
 		},
 	}, tiers[0])
-	assert.Equal(t, Tier{ID: "tier-paid", Name: "Paid", Description: "Paid tier", RequireApproval: true, Questions: []Question{}}, tiers[1])
+	assert.Equal(t, Tier{ID: "tier-paid", Name: "Paid", Description: "Paid tier", RequireApproval: true, Questions: []Question{}, AccessType: "payment-once"}, tiers[1])
 	assert.Equal(t, Tier{ID: "tier-old", Name: "No access info", Questions: []Question{}}, tiers[2])
 }
 

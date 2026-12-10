@@ -11,6 +11,7 @@ func base(t *testing.T) {
 	for k, v := range map[string]string{
 		"DATABASE_URL": "postgres://x", "LUMA_SERVICE_SECRET": "read", "LUMA_API_KEY": "k", "LUMA_COMMUNITY_TIER_ID": "t",
 		"LUMA_SERVICE_WRITE_SECRET": "", "LUMA_TAG_WRITES_ENABLED": "", "APP_ENV": "", "LUMA_UPSTREAM": "",
+		"LUMA_SERVICE_SUBSCRIBE_SECRET": "", "LUMA_COMMUNITY_SUBSCRIPTIONS_ENABLED": "",
 	} {
 		t.Setenv(k, v)
 	}
@@ -115,4 +116,39 @@ func TestUnknownModesAreRefused(t *testing.T) {
 	t.Setenv("LUMA_UPSTREAM", "")
 	t.Setenv("APP_ENV", "prod")
 	assert.ErrorContains(t, Load().Validate(), "APP_ENV must be")
+}
+
+func TestSubscriptionsAreOffByDefault(t *testing.T) {
+	base(t)
+	c := Load()
+	assert.NoError(t, c.Validate())
+	assert.False(t, c.CommunitySubscriptionsEnabled)
+}
+
+func TestSubscriptionsNeedTheirOwnSecret(t *testing.T) {
+	base(t)
+	t.Setenv("LUMA_COMMUNITY_SUBSCRIPTIONS_ENABLED", "true")
+	assert.ErrorContains(t, Load().Validate(), "LUMA_SERVICE_SUBSCRIBE_SECRET")
+
+	t.Setenv("LUMA_SERVICE_SUBSCRIBE_SECRET", "read")
+	assert.ErrorContains(t, Load().Validate(), "must differ", "not the read secret")
+
+	t.Setenv("LUMA_SERVICE_WRITE_SECRET", "write")
+	t.Setenv("LUMA_SERVICE_SUBSCRIBE_SECRET", "write")
+	assert.ErrorContains(t, Load().Validate(), "must differ", "not the tag-write secret")
+
+	t.Setenv("LUMA_SERVICE_SUBSCRIBE_SECRET", "subscribe")
+	c := Load()
+	assert.NoError(t, c.Validate())
+	assert.True(t, c.CommunitySubscriptionsEnabled)
+	assert.False(t, c.TagWritesEnabled, "independent of tag writes")
+}
+
+func TestSubscriptionsSwitchIsStrict(t *testing.T) {
+	base(t)
+	t.Setenv("LUMA_SERVICE_SUBSCRIBE_SECRET", "subscribe")
+	t.Setenv("LUMA_COMMUNITY_SUBSCRIPTIONS_ENABLED", "yes")
+	c := Load()
+	assert.False(t, c.CommunitySubscriptionsEnabled)
+	assert.ErrorContains(t, c.Validate(), "LUMA_COMMUNITY_SUBSCRIPTIONS_ENABLED must be true or false")
 }

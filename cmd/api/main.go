@@ -17,6 +17,7 @@ import (
 	"github.com/kthaisociety/luma-service/internal/handlers"
 	"github.com/kthaisociety/luma-service/internal/luma"
 	"github.com/kthaisociety/luma-service/internal/lumamock"
+	"github.com/kthaisociety/luma-service/internal/subscription"
 )
 
 func main() {
@@ -55,7 +56,16 @@ func main() {
 		WriteSecret:      cfg.WriteSecret,
 		TagWritesEnabled: cfg.TagWritesEnabled,
 		CommunityTierID:  cfg.LumaCommunityTierID,
+		Subscriber: &subscription.Service{Luma: client, Locker: database.AdvisoryLocker{DB: db},
+			TierID: cfg.LumaCommunityTierID},
+		SubscribeSecret:      cfg.SubscribeSecret,
+		SubscriptionsEnabled: cfg.CommunitySubscriptionsEnabled,
 	})
+	if cfg.CommunitySubscriptionsEnabled {
+		log.Printf("community subscriptions ENABLED: the website backend can add members to tier %s", cfg.LumaCommunityTierID)
+	} else {
+		log.Printf("community subscriptions disabled (LUMA_COMMUNITY_SUBSCRIPTIONS_ENABLED)")
+	}
 	if cfg.TagWritesEnabled {
 		log.Printf("tag writes ENABLED: callers with the write secret can change Luma tags")
 	} else {
