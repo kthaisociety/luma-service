@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -265,4 +266,54 @@ func TestEachMockIsIndependentAndDeterministic(t *testing.T) {
 	}
 	assert.NotEqual(t, list(a), list(b))
 	assert.Equal(t, list(b), list(lumamock.New()), "the same seed every time")
+}
+
+func addRaw(t *testing.T, m *lumamock.Mock, body string) (int, string) {
+	t.Helper()
+	req, _ := http.NewRequest(http.MethodPost, "http://luma-mock.invalid/v1/memberships/members/add", strings.NewReader(body))
+	req.Header.Set("x-luma-api-key", lumamock.APIKey)
+	resp, err := m.Transport().RoundTrip(req)
+	require.NoError(t, err)
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(resp.Body)
+	return resp.StatusCode, string(b)
+}
+
+func TestMembersAddChecksLumasWriteFormat(t *testing.T) {
+	const ok = `{"question_id":"9wix9hco","label":"Gender","question_type":"select","value":"Female"},
+		{"question_id":"2ariqd6m","label":"University","question_type":"select","value":["Lund University"],"multiple":true},
+		{"question_id":"3sktiffj","label":"Expected graduation year","question_type":"select","value":"2028"},
+		{"question_id":"imcjrjsp","label":"Programme","question_type":"select","value":"Degree Programme in Electrical Engineering"},
+		{"question_id":"gnkczeuz","label":"Areas of interest","question_type":"select","value":["Machine Learning"],"multiple":true}`
+	body := func(email, answers string) string {
+		return `{"email":"` + email + `","membership_tier_id":"` + lumamock.CommunityTierID + `","registration_answers":[` + answers + `]}`
+	}
+	m := lumamock.New()
+
+	status, resp := addRaw(t, m, body("w@example.com", ok))
+	require.Equal(t, http.StatusOK, status, resp)
+	assert.JSONEq(t, `{"membership_id":"mem-cont-mock-new-01","status":"approved"}`, resp)
+
+	for name, b := range map[string]string{
+		"single choice as a list": body("a@example.com", strings.Replace(ok, `"value":"Female"`, `"value":["Female"]`, 1)),
+		"multiple without flag":   body("b@example.com", strings.Replace(ok, `"value":["Lund University"],"multiple":true`, `"value":["Lund University"]`, 1)),
+		"not an option":           body("c@example.com", strings.Replace(ok, `"2028"`, `"2099"`, 1)),
+		"missing question":        body("d@example.com", strings.SplitN(ok, "},", 2)[1]),
+		"bad email":               body("not-an-email", ok),
+		"names aren't a field":    strings.Replace(body("e@example.com", ok), `{"email"`, `{"first_name":"T","email"`, 1),
+	} {
+		status, _ := addRaw(t, m, b)
+		assert.Equal(t, http.StatusBadRequest, status, name)
+	}
+
+	c := client(m)
+	found, err := c.FindContactByEmail(context.Background(), "W@example.com")
+	require.NoError(t, err)
+	assert.Equal(t, "usr-mock-new-01", found.UserID)
+	assert.Equal(t, lumamock.CommunityTierID, found.TierID)
+	assert.Equal(t, "approved", found.Status)
+	assert.Len(t, found.Answers, 5)
+	members, err := c.ListMembers(context.Background(), lumamock.CommunityTierID)
+	require.NoError(t, err)
+	assert.Len(t, members, 25, "the 24 seeded members and the new one")
 }

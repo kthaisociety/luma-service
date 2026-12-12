@@ -14,5 +14,8 @@ Words as this project uses them. Luma's own names are in parentheses where they 
 - **Registration question**: a question asked when joining a tier, e.g. graduation year or areas of interest.
 - **Answer** (registration answer): a member's answer to one question, always a list of strings here
   ([ADR 0001](docs/adr/0001-answers-as-string-lists.md)).
+- **Subscriber**: someone who signed up for the newsletter on the website. Registering them gives them a
+  Community membership; whether they receive newsletters is Luma's, and the API doesn't show it
+  ([ADR 0006](docs/adr/0006-community-subscriptions.md)).
 - **Caller**: another KTHAIS service using this one, e.g. orbit. Authenticates with the
   **service secret**.

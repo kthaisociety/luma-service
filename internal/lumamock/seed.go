@@ -3,12 +3,14 @@ package lumamock
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 )
 
 // The synthetic calendar. Every person here is made up (Test Member NN, example.com); no real member data
-// is used. Questions, options and tag names follow the real Community tier and the tagging taxonomy, so
-// Orbit's tagging runs against it as it would against Luma.
+// is used. The Community tier's questions and options are the production questionnaire
+// (data/community-tier-questions.json, questions.go); tag names follow the tagging taxonomy, so Orbit's
+// tagging runs against it as it would against Luma.
 
 // CommunityTierID is the mock's Community tier: staging's LUMA_COMMUNITY_TIER_ID.
 const CommunityTierID = "calmemtier-mock-community"
@@ -22,6 +24,9 @@ const (
 	qInterests  = "gnkczeuz"
 )
 
+// The tag definitions' order: a definition's ID is its position (tag-mock-NN), and tests and staging
+// data use those IDs, so these lists only ever grow at the end of the definitions (see seed). The
+// questionnaire's own order is the fixture's.
 var (
 	universities = []string{
 		"KTH Royal Institute of Technology", "Stockholm University", "Stockholm School of Economics", "Uppsala University",
@@ -35,13 +40,6 @@ var (
 		"AI Research & Theoretical ML", "Venture Capital & Private Equity", "Computer Vision & Graphics",
 		"Quantitative Finance & Investment", "Embedded Systems & Edge AI", "Cybersecurity & AI Safety Engineering",
 		"Natural Language Processing", "Bioinformatics & Computational Biology",
-	}
-	// Canonical programmes from Orbit's programme_taxonomy.csv.
-	programmes = []string{
-		"Degree Programme in Computer Science and Engineering", "Master's Programme, Machine Learning",
-		"Degree Programme in Industrial Engineering and Management", "Bachelor's Programme in Medical Informatics",
-		"Degree Programme in Electrical Engineering", "Master's Programme, Systems, Control and Robotics",
-		"Bachelor's Programme in Information and Communication Technology", "Degree Programme in Civil Engineering",
 	}
 	// Every field in Orbit's taxonomy, so every tag a member needs has a definition.
 	fields = []string{
@@ -78,12 +76,13 @@ type question struct {
 	id, label, kind string
 	options         []string
 	multiple        bool
+	required        bool
 }
 
 func (t tier) wire() map[string]any {
 	qs := make([]map[string]any, len(t.questions))
 	for i, q := range t.questions {
-		w := map[string]any{"id": q.id, "label": q.label, "question_type": q.kind, "required": true}
+		w := map[string]any{"id": q.id, "label": q.label, "question_type": q.kind, "required": q.required}
 		if q.kind == "select" {
 			w["options"] = q.options
 			w["multiple"] = q.multiple
@@ -110,6 +109,8 @@ type contact struct {
 	status, tierID          string
 	answers                 []answer
 	tagIDs                  []string
+	// hidden contacts are left out of contacts/list, as Luma leaves out some unsubscribed people.
+	hidden bool
 }
 
 func (c contact) wire(defs []tagDef) map[string]any {
@@ -131,10 +132,19 @@ func (c contact) wire(defs []tagDef) map[string]any {
 			}
 		}
 	}
+	// Contacts added through members/add have no name: the endpoint takes none.
+	var name, first, last any
+	if c.name != "" {
+		name, first, last = c.name, "Test", strings.TrimPrefix(c.name, "Test ")
+	}
+	var membership any
+	if c.tierID != "" {
+		membership = map[string]any{"status": c.status, "calendar_membership_tier_id": c.tierID, "registration_answers": answers}
+	}
 	return map[string]any{
-		"id": c.id, "user_id": c.userID, "name": c.name, "first_name": "Test", "last_name": c.name[len("Test "):],
+		"id": c.id, "user_id": c.userID, "name": name, "first_name": first, "last_name": last,
 		"email": c.email, "created_at": c.createdAt.Format(time.RFC3339), "tags": tags,
-		"membership": map[string]any{"status": c.status, "calendar_membership_tier_id": c.tierID, "registration_answers": answers},
+		"membership": membership,
 	}
 }
 
@@ -150,15 +160,13 @@ type person struct {
 }
 
 func seed() ([]contact, []tagDef, []tier) {
-	community := tier{id: CommunityTierID, name: "Community", questions: []question{
-		{qGender, "Gender", "select", genders, false},
-		{qUniversity, "University", "select", universities, true},
-		{qGraduation, "Expected graduation year", "select", graduationYears, false},
-		{qProgramme, "Programme", "select", programmes, false},
-		{qInterests, "Areas of interest", "select", interests, true},
-	}}
+	questions, err := communityQuestions()
+	if err != nil {
+		panic("lumamock: " + err.Error())
+	}
+	community := tier{id: CommunityTierID, name: "Community", questions: questions}
 	members := tier{id: "calmemtier-mock-members", name: "Members", requireApproval: true, questions: []question{
-		{"mockteam1", "Team?", "select", []string{"IT", "Growth", "Business"}, false},
+		{"mockteam1", "Team?", "select", []string{"IT", "Growth", "Business"}, false, true},
 	}}
 
 	var defs []tagDef
@@ -174,6 +182,18 @@ func seed() ([]contact, []tagDef, []tier) {
 	addDefs("Interest: ", "cranberry", interests)
 	addDefs("", "red", []string{miss})
 	addDefs("", "blue", []string{"Event Submitter", "VIP Speaker"}) // unmanaged: the sync must leave them
+	// Options the questionnaire has gained since (Södertörn University) go last, so no tag ID above moves
+	// and a member who picks one has a tag to get.
+	newer := func(prefix, color string, options []string) {
+		for _, o := range options {
+			if !slices.ContainsFunc(defs, func(d tagDef) bool { return d.name == prefix+o }) {
+				defs = append(defs, tagDef{name: prefix + o, color: color})
+			}
+		}
+	}
+	newer("University: ", "orange", optionsOf(questions, qUniversity))
+	newer("Gender: ", "yellow", optionsOf(questions, qGender))
+	newer("Interest: ", "cranberry", optionsOf(questions, qInterests))
 	for i := range defs {
 		defs[i].id = fmt.Sprintf("tag-mock-%02d", i+1)
 	}

@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 )
 
@@ -27,6 +28,13 @@ type Mock struct {
 	failCount int
 	// pageSize caps a page, like Luma's own limit. Tests lower it to make the client page.
 	pageSize int
+	// afterAdd, when set, answers the next members/add with this status after doing the add, so the
+	// caller can't tell whether it worked (tests: ambiguous outcomes).
+	afterAdd int
+	// addCalls counts members/add requests that reached the mock.
+	addCalls int
+	// added numbers contacts created by members/add.
+	added int
 }
 
 // New is a mock holding the deterministic synthetic seed (seed.go).
@@ -110,6 +118,8 @@ func (m *Mock) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		m.mu.Unlock()
 		m.writePage(w, r, entries)
+	case "POST /v1/memberships/members/add":
+		m.addMember(w, r)
 	case "POST /v1/calendars/contact-tags/apply":
 		m.changeTag(w, r, true)
 	case "POST /v1/calendars/contact-tags/unapply":
@@ -122,9 +132,16 @@ func (m *Mock) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func (m *Mock) listContacts(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	tier, status := q.Get("calendar_membership_tier_id"), q.Get("membership_status")
+	search := strings.ToLower(q.Get("query"))
 	m.mu.Lock()
 	var entries []any
 	for _, c := range m.contacts {
+		if c.hidden {
+			continue
+		}
+		if search != "" && !strings.Contains(strings.ToLower(c.email), search) && !strings.Contains(strings.ToLower(c.name), search) {
+			continue
+		}
 		if tier != "" && c.tierID != tier {
 			continue
 		}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"os"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -67,4 +68,31 @@ func TestMockModeKeepsTheWriteSafeguards(t *testing.T) {
 	assert.Equal(t, http.StatusUnauthorized,
 		post(mockRouter(true), "/v1/contact-tags/apply", `{"tag_id":"tag-mock-01","user_ids":["usr-mock-21"]}`, map[string]string{"X-Service-Secret": "s3cret"}).Code,
 		"the write secret still applies")
+}
+
+// GET /v1/tiers serves the whole production questionnaire in mock mode, in the shape it always had.
+func TestMockTiersServeTheFullQuestionnaire(t *testing.T) {
+	w := get(mockRouter(false), "/v1/tiers", "s3cret")
+	require.Equal(t, http.StatusOK, w.Code)
+
+	var body struct{ Tiers []map[string]json.RawMessage }
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body), w.Body.String())
+	var community map[string]json.RawMessage
+	for _, tr := range body.Tiers {
+		if string(tr["id"]) == `"`+lumamock.CommunityTierID+`"` {
+			community = tr
+		}
+	}
+	require.NotNil(t, community)
+	keys := make([]string, 0, len(community))
+	for k := range community {
+		keys = append(keys, k)
+	}
+	assert.ElementsMatch(t, []string{"id", "name", "description", "require_approval", "questions"}, keys, "no field added or removed")
+
+	raw, err := os.ReadFile("../lumamock/data/community-tier-questions.json")
+	require.NoError(t, err)
+	var f struct{ Questions json.RawMessage }
+	require.NoError(t, json.Unmarshal(raw, &f))
+	assert.JSONEq(t, string(f.Questions), string(community["questions"]), "the fixture's questions, unchanged")
 }

@@ -32,6 +32,9 @@ type Tier struct {
 	// RequireApproval is true when a calendar admin must approve applicants before they become members.
 	RequireApproval bool       `json:"require_approval"`
 	Questions       []Question `json:"questions"`
+	// AccessType is Luma's access_info.type (free, payment-once, payment-recurring), "" when Luma sent
+	// none. Internal only, so /v1/tiers is unchanged: subscriptions only ever join a free tier.
+	AccessType string `json:"-"`
 }
 
 // Question is one registration question members answer when they join a tier.
@@ -112,7 +115,8 @@ type wireTier struct {
 	Description *string `json:"description"`
 	// Every access_info variant (free, payment-once, payment-recurring) carries require_approval.
 	AccessInfo *struct {
-		RequireApproval bool `json:"require_approval"`
+		Type            string `json:"type"`
+		RequireApproval bool   `json:"require_approval"`
 	} `json:"access_info"`
 	RegistrationQuestions []struct {
 		ID           string `json:"id"`
@@ -132,6 +136,7 @@ func (w wireTier) toTier() Tier {
 	}
 	if w.AccessInfo != nil {
 		t.RequireApproval = w.AccessInfo.RequireApproval
+		t.AccessType = w.AccessInfo.Type
 	}
 	for _, q := range w.RegistrationQuestions {
 		options := q.Options
@@ -160,6 +165,8 @@ type wireContact struct {
 	CreatedAt  time.Time `json:"created_at"`
 	Tags       []wireTag `json:"tags"`
 	Membership *struct {
+		Status              string       `json:"status"`
+		TierID              *string      `json:"calendar_membership_tier_id"`
 		RegistrationAnswers []wireAnswer `json:"registration_answers"`
 	} `json:"membership"`
 }
